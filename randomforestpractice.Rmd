@@ -1,0 +1,237 @@
+
+
+random forest model practice
+
+```{r}
+#install.packages(c("tree", "ISLR2", "MASS"))
+#library(mlbench)
+#library(randomForest)
+
+
+```
+8.3.1 Fitting Classification trees
+
+```{r}
+#| label: setup
+#| include: false
+
+library(tree)
+library(ISLR2)
+attach(Carseats)
+
+```
+
+
+
+```{r}
+#| label: add-high
+#merge High with Carseats data and drop sales variable bc of classification tree
+High <- factor(ifelse(Sales <= 8, "No","Yes"))
+Carseats <- data.frame(Carseats, High)
+tree.carseats <- tree(High~ . - Sales, Carseats)
+```
+
+```{r}
+#the summary() functionlists the variables used as internal nodes in the tree, number of terminal nodes and the error rate
+
+summary(tree.carseats)
+```
+
+```{r}
+#graphing the tree using plot()
+#text() functiondisplays node labels
+#pretty=0 includes category names for qualitative predictors
+plot(tree.carseats)
+text(tree.carseats, pretty = 0)
+```
+
+```{r}
+tree.carseats
+```
+
+```{r}
+set.seed(2)
+train <- sample(1:nrow(Carseats), 200)
+Carseats.test <- Carseats[-train, ]
+High.test <- High[-train]
+
+tree.carseats <- tree(High ~ . - Sales, Carseats, subset = train)
+
+tree.pred <- predict(tree.carseats, Carseats.test,
+type = "class")
+table(tree.pred, High.test)
+
+ (104 + 50) / 200
+```
+
+```{r}
+set.seed(7)
+cv.carseats <- cv.tree(tree.carseats, FUN = prune.misclass)
+names(cv.carseats)
+
+cv.carseats
+```
+
+```{r}
+#plot error rate as funnction of both size and k
+par(mfrow = c(1, 2))
+plot(cv.carseats$size, cv.carseats$dev, type = "b")
+plot(cv.carseats$k, cv.carseats$dev, type = "b")
+```
+
+```{r}
+#prune.misclass() function prunes the tree to obtain the nine-node tree
+prune.carseats <- prune.misclass(tree.carseats, best = 9)
+plot(prune.carseats)
+text(prune.carseats, pretty = 0)
+```
+
+```{r}
+#apply predict function to see how well the prune tree preformed on test data
+tree.pred <- predict(prune.carseats, Carseats.test,
+type = "class")
+table(tree.pred, High.test)
+(97 + 58) / 200
+```
+
+```{r}
+#increase the value of best to get a larger pruned tree with lower classification accuracy
+prune.carseats <- prune.misclass(tree.carseats, best = 14)
+plot(prune.carseats)
+text(prune.carseats, pretty = 0)
+tree.pred <- predict(prune.carseats, Carseats.test,
+type = "class")
+table(tree.pred, High.test)
+(102 + 52) / 200
+```
+
+
+
+
+
+
+
+
+8.3.2 Fitting Regression Trees
+
+```{r}
+install.packages("mlbench")
+library(mlbench)
+data("BostonHousing")
+head(BostonHousing)
+set.seed(1)
+train <- sample(1:nrow(BostonHousing), nrow(BostonHousing) / 2)
+
+tree.boston <- tree(medv ~ ., BostonHousing, subset = train)
+summary(tree.boston)
+```
+
+
+```{r}
+#plot the tree
+plot(tree.boston)
+text(tree.boston, pretty = 0)
+```
+
+```{r}
+#see whether pruning tree will improve preformance
+cv.boston <- cv.tree(tree.boston)
+plot(cv.boston$size, cv.boston$dev, type = "b")
+```
+
+```{r}
+prune.boston <- prune.tree(tree.boston, best = 5)
+plot(prune.boston)
+text(prune.boston, pretty = 0)
+```
+
+```{r}
+#use unpruned tree to make predictions on the test set
+yhat <- predict(tree.boston, newdata = BostonHousing[-train, ])
+boston.test <- BostonHousing[-train, "medv"]
+plot(yhat, boston.test)
+abline(0,1)
+mean((yhat - boston.test)^2)
+```
+
+
+
+
+This example is trying to predict median home value (medv) in Boston suburbs using a random forest model
+
+```{r}
+#install.packages("randomForest","mlbench")
+#install.packages("gbm")
+
+```
+
+
+
+
+
+
+8.3.3 Bagging and Random Forests
+
+```{r}
+#defining the model
+#mtry = 12 shows that all predictors are considered for each split of the tree
+#library(mlbench)
+#library(randomForest)
+
+data("BostonHousing")
+
+set.seed(1)
+train <- sample(1:nrow(BostonHousing), nrow(BostonHousing)/2)
+
+bag.boston <- randomForest(medv ~ ., data=BostonHousing,
+                           subset = train,
+                           mtry = 13,
+                           importance = TRUE)
+
+bag.boston
+
+```
+
+```{r}
+yhat.bag <- predict(bag.boston,newdata = BostonHousing[-train,])
+boston.test <- BostonHousing[-train, "medv"]
+plot(yhat.bag, boston.test)
+abline(0,1)
+mean((yhat.bag - boston.test)^2)
+```
+
+```{r}
+#change the number of trees grown using ntree argument
+bag.boston <- randomForest(medv~., data = BostonHousing,
+                           subset = train, mtry = 13, ntree = 25)
+yhat.bag <-  predict(bag.boston, newdata = BostonHousing[-train, ])
+mean((yhat.bag - boston.test)^2)
+
+```
+```{r}
+#when doing random forest we only use a random subset, mtry is the number of predictors chosen (default p/3 for regression and √p for classification)
+set.seed(1)
+rf.boston <- randomForest(medv~., data = BostonHousing,
+                          subset = train, mtry = 6, importance = TRUE)
+
+yhat.rf <- predict(rf.boston, newdata = BostonHousing[-train, ])
+mean((yhat.rf - boston.test)^2)
+
+
+```
+```{r}
+#using importance() function shows us the importance of each variable
+# %IncMSE is based on mean decrease of accuracy(how much worse the model gets)
+# IncNodePurity shows how much the variable helped the forest split the data
+importance(rf.boston)
+```
+
+```{r}
+#plots of the importance measurements above
+#this is showing that (lstat) and (rm) are the most important variables
+
+varImpPlot(rf.boston)
+```
+
+
+
